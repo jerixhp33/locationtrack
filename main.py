@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse, JSONResponse
 
-from routers import track, ingest, links, dashboard, api_stats, auth
+from routers import track, ingest, links, dashboard, api_stats, auth, ai_router
 from services.auth_service import is_authenticated
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -60,6 +60,7 @@ app.include_router(ingest.router)
 app.include_router(links.router)
 app.include_router(dashboard.router)
 app.include_router(api_stats.router)
+app.include_router(ai_router.router)
 
 
 @app.get("/", include_in_schema=False)

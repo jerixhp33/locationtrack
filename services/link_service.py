@@ -44,6 +44,20 @@ def get_link_by_slug(slug: str) -> dict:
     return result.data or {}
 
 
+def get_link_by_id(link_id: str) -> dict:
+    try:
+        result = (
+            supabase.table("tracking_links")
+            .select("*")
+            .eq("id", link_id)
+            .single()
+            .execute()
+        )
+        return result.data or {}
+    except Exception:
+        return {}
+
+
 def get_all_links() -> list:
     result = (
         supabase.table("tracking_links")

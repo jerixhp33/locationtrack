@@ -7,3 +7,4 @@ user-agents
 jinja2
 python-multipart
 nanoid
+google-genai

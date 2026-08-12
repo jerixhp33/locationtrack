@@ -259,6 +259,33 @@
               </div>
 
             </div>
+
+            <!-- Gemini AI Actions & Threat Intelligence Bar -->
+            <div class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="runAiAnalysis('{{ log.id }}', {{ loop.index }})" id="aiBtn-{{ loop.index }}"
+                  class="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow border border-purple-400/30 transition flex items-center gap-1.5">
+                  <span>🤖 Run Gemini Threat Scan</span>
+                </button>
+                <button onclick="generateAiDossier('{{ log.id }}')"
+                  class="bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                  <span>📜 Generate Evidentiary Dossier</span>
+                </button>
+                <button onclick="generateAiSubpoena('{{ log.id }}')"
+                  class="bg-slate-800 hover:bg-slate-700 text-yellow-300 border border-yellow-500/30 text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                  <span>⚖️ Draft ISP Subpoena</span>
+                </button>
+              </div>
+              <div class="text-[10px] text-purple-300 font-mono flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-ping"></span>
+                Google Gemini 2.5 Intelligence Engine
+              </div>
+            </div>
+
+            <!-- AI Output Result Container -->
+            <div id="aiResult-{{ loop.index }}" class="mt-4 hidden bg-purple-950/30 border border-purple-800/40 rounded-xl p-4 text-xs space-y-3">
+            </div>
+
           </td>
         </tr>
         {% endfor %}
@@ -267,6 +294,30 @@
   </div>
 </div>
 {% endif %}
+
+<!-- AI Modal Document Viewer -->
+<div id="aiModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="glass-strong border border-slate-700/80 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+    <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 rounded-t-2xl">
+      <div class="flex items-center gap-2">
+        <span class="text-xl" id="aiModalIcon">📜</span>
+        <h3 class="font-bold text-sm text-white" id="aiModalTitle">Gemini AI Document</h3>
+      </div>
+      <button onclick="closeAiModal()" class="text-gray-400 hover:text-white text-lg">✕</button>
+    </div>
+    <div class="p-6 overflow-y-auto flex-1 font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed" id="aiModalBody">
+      Loading...
+    </div>
+    <div class="px-6 py-3 border-t border-slate-800 bg-slate-950/80 rounded-b-2xl flex items-center justify-between">
+      <button onclick="copyAiModalText()" id="copyModalBtn" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition">
+        📋 Copy Document
+      </button>
+      <button onclick="closeAiModal()" class="bg-slate-800 hover:bg-slate-700 text-gray-300 text-xs px-4 py-2 rounded-xl transition">
+        Close
+      </button>
+    </div>
+  </div>
+</div>
 
 <script>
   function toggleDetail(idx) {
@@ -278,6 +329,109 @@
 
   function exportCSV() {
     window.location.href = '/api/stats/{{ link_id }}/export';
+  }
+
+  async function runAiAnalysis(logId, idx) {
+    const btn = document.getElementById('aiBtn-' + idx);
+    const container = document.getElementById('aiResult-' + idx);
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳ Scanning with Gemini...</span>';
+    container.classList.remove('hidden');
+    container.innerHTML = '<div class="text-purple-300 animate-pulse">⚡ Gemini 2.5 Flash is analyzing device telemetry, IP node history, and hardware fingerprints...</div>';
+
+    try {
+      const res = await fetch('/api/ai/analyze-log/' + logId, { method: 'POST' });
+      const data = await res.json();
+      
+      btn.innerHTML = '<span>✓ AI Analysis Ready</span>';
+
+      const threatColor = 
+        data.threat_level === 'CRITICAL' ? 'bg-red-950/80 text-red-400 border-red-600' :
+        data.threat_level === 'HIGH' ? 'bg-orange-950/80 text-orange-400 border-orange-600' :
+        data.threat_level === 'MEDIUM' ? 'bg-yellow-950/80 text-yellow-400 border-yellow-600' :
+        'bg-green-950/80 text-green-400 border-green-600';
+
+      let html = `
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-purple-800/40 pb-3">
+          <div class="flex items-center gap-3">
+            <span class="px-3 py-1 rounded-full text-xs font-bold border ${threatColor}">
+              THREAT LEVEL: ${data.threat_level || 'UNKNOWN'}
+            </span>
+            <span class="text-slate-300 font-medium">Risk Score: <strong class="text-white">${data.risk_score || 0}/100</strong></span>
+          </div>
+          <span class="text-[10px] text-purple-400 font-mono">Engine: ${data.model_used || 'Gemini AI'}</span>
+        </div>
+        <p class="text-slate-200 font-medium text-xs leading-relaxed">${data.summary || ''}</p>
+      `;
+
+      if (data.anomalies && data.anomalies.length > 0) {
+        html += `<div class="space-y-1"><h5 class="font-bold text-red-400 text-[11px]">🚨 Detected Anomalies & Leaks:</h5><ul class="list-disc list-inside text-slate-300 space-y-0.5">`;
+        data.anomalies.forEach(a => html += `<li>${a}</li>`);
+        html += `</ul></div>`;
+      }
+
+      if (data.device_fingerprint_insights && data.device_fingerprint_insights.length > 0) {
+        html += `<div class="space-y-1"><h5 class="font-bold text-cyan-400 text-[11px]">💻 Hardware & GPU Fingerprint Insights:</h5><ul class="list-disc list-inside text-slate-300 space-y-0.5">`;
+        data.device_fingerprint_insights.forEach(i => html += `<li>${i}</li>`);
+        html += `</ul></div>`;
+      }
+
+      if (data.location_verdict) {
+        html += `<div><h5 class="font-bold text-emerald-400 text-[11px]">📍 Physical Location Verdict:</h5><p class="text-slate-300">${data.location_verdict}</p></div>`;
+      }
+
+      if (data.recommendations && data.recommendations.length > 0) {
+        html += `<div class="space-y-1"><h5 class="font-bold text-yellow-400 text-[11px]">🎯 Investigative Next Steps:</h5><ul class="list-disc list-inside text-slate-300 space-y-0.5">`;
+        data.recommendations.forEach(r => html += `<li>${r}</li>`);
+        html += `</ul></div>`;
+      }
+
+      container.innerHTML = html;
+    } catch (err) {
+      btn.innerHTML = '<span>🤖 Run Gemini Threat Scan</span>';
+      btn.disabled = false;
+      container.innerHTML = `<span class="text-red-400">Error conducting AI scan: ${err.message}</span>`;
+    }
+  }
+
+  async function generateAiDossier(logId) {
+    openAiModal('📜 Law Enforcement Evidentiary Dossier', 'Generating court report with Gemini...');
+    try {
+      const res = await fetch('/api/ai/dossier/' + logId, { method: 'POST' });
+      const data = await res.json();
+      document.getElementById('aiModalBody').textContent = data.dossier || 'Failed to generate report.';
+    } catch (err) {
+      document.getElementById('aiModalBody').textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function generateAiSubpoena(logId) {
+    openAiModal('⚖️ ISP Preservation & Subpoena Notice', 'Drafting ISP subpoena with Gemini...');
+    try {
+      const res = await fetch('/api/ai/subpoena/' + logId, { method: 'POST' });
+      const data = await res.json();
+      document.getElementById('aiModalBody').textContent = data.subpoena_draft || 'Failed to draft subpoena.';
+    } catch (err) {
+      document.getElementById('aiModalBody').textContent = 'Error: ' + err.message;
+    }
+  }
+
+  function openAiModal(title, initialBody) {
+    document.getElementById('aiModalTitle').textContent = title;
+    document.getElementById('aiModalBody').textContent = initialBody;
+    document.getElementById('aiModal').classList.remove('hidden');
+  }
+
+  function closeAiModal() {
+    document.getElementById('aiModal').classList.add('hidden');
+  }
+
+  function copyAiModalText() {
+    const text = document.getElementById('aiModalBody').textContent;
+    navigator.clipboard.writeText(text);
+    const btn = document.getElementById('copyModalBtn');
+    btn.textContent = '✓ Copied to Clipboard!';
+    setTimeout(() => btn.textContent = '📋 Copy Document', 2000);
   }
 
   function filterLogs() {
