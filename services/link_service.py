@@ -1,5 +1,5 @@
 from nanoid import generate
-from services.supabase_client import supabase
+from services import local_db
 
 ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -16,67 +16,34 @@ def create_tracking_link(
     redirect_url: str = "https://www.google.com",
 ) -> dict:
     slug = generate_slug()
-    result = (
-        supabase.table("tracking_links")
-        .insert({
-            "slug":         slug,
-            "case_id":      case_id,
-            "label":        label,
-            "created_by":   created_by,
-            "is_active":    True,
-            "disguise":     disguise,
-            "redirect_url": redirect_url,
-        })
-        .execute()
-    )
-    return result.data[0] if result.data else {}
+    return local_db.insert_link({
+        "slug":         slug,
+        "case_id":      case_id,
+        "label":        label,
+        "created_by":   created_by,
+        "is_active":    True,
+        "disguise":     disguise,
+        "redirect_url": redirect_url,
+    })
 
 
 def get_link_by_slug(slug: str) -> dict:
-    result = (
-        supabase.table("tracking_links")
-        .select("*")
-        .eq("slug", slug)
-        .eq("is_active", True)
-        .single()
-        .execute()
-    )
-    return result.data or {}
+    return local_db.get_link_by_slug(slug, active_only=True)
 
 
 def get_link_by_id(link_id: str) -> dict:
     try:
-        result = (
-            supabase.table("tracking_links")
-            .select("*")
-            .eq("id", link_id)
-            .single()
-            .execute()
-        )
-        return result.data or {}
+        return local_db.get_link_by_id(link_id)
     except Exception:
         return {}
 
 
 def get_all_links() -> list:
-    result = (
-        supabase.table("tracking_links")
-        .select("*")
-        .order("created_at", desc=True)
-        .execute()
-    )
-    return result.data or []
+    return local_db.get_all_links()
 
 
 def get_logs_for_link(link_id: str) -> list:
-    result = (
-        supabase.table("tracking_logs")
-        .select("*")
-        .eq("link_id", link_id)
-        .order("clicked_at", desc=True)
-        .execute()
-    )
-    return result.data or []
+    return local_db.get_logs_for_link(link_id)
 
 
 def get_link_stats(link_id: str) -> dict:
@@ -131,10 +98,4 @@ def get_link_stats(link_id: str) -> dict:
 
 
 def deactivate_link(slug: str) -> bool:
-    result = (
-        supabase.table("tracking_links")
-        .update({"is_active": False})
-        .eq("slug", slug)
-        .execute()
-    )
-    return bool(result.data)
+    return local_db.deactivate_link(slug)

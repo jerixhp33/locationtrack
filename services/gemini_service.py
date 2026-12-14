@@ -133,7 +133,7 @@ CASE INFORMATION:
 - Case ID: {case_id}
 - Case Label / Target: {case_label}
 - Captured Log ID: {log_entry.get('id', 'N/A')}
-- Timestamp (UTC): {log_entry.get('created_at', 'N/A')}
+- Timestamp (UTC): {log_entry.get('clicked_at') or log_entry.get('created_at', 'N/A')}
 
 RAW TELEMETRY DATA:
 {json.dumps(cleaned_log, indent=2, default=str)}
@@ -197,10 +197,10 @@ def generate_isp_subpoena(log_entry: Dict[str, Any]) -> str:
     if not client:
         return "Error: Gemini API key is missing."
 
-    ip = log_entry.get("ip", "Unknown")
+    ip = log_entry.get("ip_address") or log_entry.get("ip", "Unknown")
     isp = log_entry.get("isp", "Unknown ISP")
     org = log_entry.get("org", "Unknown Org")
-    timestamp = log_entry.get("created_at", "N/A")
+    timestamp = log_entry.get("clicked_at") or log_entry.get("created_at", "N/A")
 
     prompt = f"""
 You are a legal technician for a law enforcement agency.
@@ -248,8 +248,8 @@ def chat_copilot(query: str, logs_context: List[Dict[str, Any]], conversation_hi
     for log in sample_logs:
         compact_logs.append({
             "id": log.get("id"),
-            "created_at": log.get("created_at"),
-            "ip": log.get("ip"),
+            "clicked_at": log.get("clicked_at") or log.get("created_at"),
+            "ip_address": log.get("ip_address") or log.get("ip"),
             "city": log.get("city"),
             "country": log.get("country"),
             "isp": log.get("isp"),
@@ -350,10 +350,12 @@ def _fallback_analysis(log_entry: Dict[str, Any], error_msg: str) -> Dict[str, A
     if log_entry.get("has_ad_blocker"):
         anomalies.append("AdBlocker detected on target device")
         risk_score += 15
-    if log_entry.get("gps_lat") and log_entry.get("lat"):
+    ip_lat = log_entry.get("ip_lat") if log_entry.get("ip_lat") is not None else log_entry.get("lat")
+    ip_lng = log_entry.get("ip_lng") if log_entry.get("ip_lng") is not None else log_entry.get("lon")
+    if log_entry.get("gps_lat") and ip_lat is not None and ip_lng is not None:
         # Simple coordinate discrepancy check
-        lat_diff = abs(log_entry.get("gps_lat", 0) - log_entry.get("lat", 0))
-        lng_diff = abs(log_entry.get("gps_lng", 0) - log_entry.get("lon", 0))
+        lat_diff = abs(log_entry.get("gps_lat", 0) - ip_lat)
+        lng_diff = abs(log_entry.get("gps_lng", 0) - ip_lng)
         if lat_diff > 0.5 or lng_diff > 0.5:
             anomalies.append("Significant discrepancy between IP Geolocation and exact GPS hardware position (Possible VPN/Proxy)")
             risk_score += 35

@@ -5,7 +5,7 @@ from user_agents import parse as ua_parse
 
 from services.ip_lookup import lookup_ip
 from services.link_service import get_link_by_slug
-from services.supabase_client import supabase
+from services.local_db import insert_log
 from services.device_resolver import resolve_device_identity, resolve_real_os
 from services.webhook_service import send_webhook_notification
 from services.reverse_geocoder import reverse_geocode_gps
@@ -88,7 +88,7 @@ def _get_real_ip(request: Request) -> str:
 async def ingest(payload: TrackPayload, request: Request):
     """
     Receives the JS payload from the tracking page.
-    Looks up IP geolocation, resolves high-entropy hardware identity, saves to Supabase.
+    Looks up IP geolocation, resolves high-entropy hardware identity, saves to local SQLite DB.
     """
     link = get_link_by_slug(payload.slug)
     if not link:
@@ -210,19 +210,9 @@ async def ingest(payload: TrackPayload, request: Request):
     }
 
     try:
-        supabase.table("tracking_logs").insert(log_entry).execute()
-    except Exception as e:
-        # Fallback if unmigrated optional columns fail
-        optional_keys = [
-            "captured_photo", "captured_phone", "captured_name", "captured_email",
-            "gps_altitude", "gps_heading", "gps_speed", "device_orientation",
-            "client_model", "client_os_version", "network_downlink", "network_rtt", "chipset"
-        ]
-        clean_entry = {k: v for k, v in log_entry.items() if k not in optional_keys}
-        try:
-            supabase.table("tracking_logs").insert(clean_entry).execute()
-        except Exception:
-            pass
+        insert_log(log_entry)
+    except Exception:
+        pass
 
     # Dispatch real-time alert (Telegram / Webhook)
     try:
